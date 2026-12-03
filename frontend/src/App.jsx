@@ -13,14 +13,31 @@ const TABS = [
   { id: 'watcher', label: 'Job Watcher', icon: 'radar' },
 ];
 
+const TAB_IDS = ['cold', 'inbox', 'portal', 'watcher'];
+
+function readHashTab() {
+  const h = window.location.hash.replace('#', '');
+  return TAB_IDS.includes(h) ? h : 'cold';
+}
+
 export default function App() {
-  const [active, setActive] = useState('cold');
+  const [active, setActive] = useState(readHashTab);
   const [gmail, setGmail] = useState({ authorized: false });
   const [authing, setAuthing] = useState(false);
 
   useEffect(() => {
     api.gmailStatus().then(setGmail).catch(() => {});
+    const onHash = () => setActive(readHashTab());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  function switchTab(id) {
+    setActive(id);
+    if (window.location.hash !== '#' + id) {
+      history.replaceState(null, '', '#' + id);
+    }
+  }
 
   async function authorize() {
     setAuthing(true);
@@ -70,7 +87,7 @@ export default function App() {
             role="tab"
             aria-selected={active === t.id}
             className={'tab ' + (active === t.id ? 'active' : '')}
-            onClick={() => setActive(t.id)}
+            onClick={() => switchTab(t.id)}
           >
             <Icon name={t.icon} size={14} />
             {t.label}
