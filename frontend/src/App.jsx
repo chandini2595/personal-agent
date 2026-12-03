@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { Icon } from './utils.jsx';
 import ColdEmailTab from './components/ColdEmailTab.jsx';
 import InboxTab from './components/InboxTab.jsx';
 import JobPortalTab from './components/JobPortalTab.jsx';
 import JobWatcherTab from './components/JobWatcherTab.jsx';
 
 const TABS = [
-  { id: 'cold', label: 'Cold Emails' },
-  { id: 'inbox', label: 'Inbox Analyzer' },
-  { id: 'portal', label: 'Job Portal' },
-  { id: 'watcher', label: 'Amazon / ServiceNow' },
+  { id: 'cold', label: 'Cold Emails', icon: 'send' },
+  { id: 'inbox', label: 'Inbox', icon: 'inbox' },
+  { id: 'portal', label: 'Applications', icon: 'briefcase' },
+  { id: 'watcher', label: 'Job Watcher', icon: 'radar' },
 ];
 
 export default function App() {
@@ -28,7 +29,7 @@ export default function App() {
       const s = await api.gmailStatus();
       setGmail(s);
     } catch (e) {
-      alert('Gmail auth failed: ' + e.message);
+      alert('Gmail connection failed: ' + e.message);
     } finally {
       setAuthing(false);
     }
@@ -36,36 +37,46 @@ export default function App() {
 
   return (
     <div className="app">
-      <header>
-        <h1>Personal Agent</h1>
-        <div>
-          <span className={'status-dot ' + (gmail.authorized ? 'ok' : 'bad')} />
-          <span className="muted">
-            Gmail {gmail.authorized ? 'connected' : 'not connected'}
-          </span>
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-mark">
+            <Icon name="sparkles" size={18} />
+          </div>
+          <div>
+            <h1>Personal Agent</h1>
+            <div className="brand-sub">Your AI job-search copilot</div>
+          </div>
+        </div>
+        <div className={'auth-chip ' + (gmail.authorized ? 'ok' : '')}>
+          <span className="dot" />
+          <span>Gmail {gmail.authorized ? 'connected' : 'disconnected'}</span>
           {!gmail.authorized && (
             <button
-              style={{ marginLeft: 12 }}
+              className="sm"
+              style={{ marginLeft: 6 }}
               onClick={authorize}
               disabled={authing}
             >
-              {authing ? 'Opening browser…' : 'Connect Gmail'}
+              {authing ? 'Connecting…' : 'Connect'}
             </button>
           )}
         </div>
       </header>
 
-      <div className="tabs">
+      <nav className="tabs" role="tablist">
         {TABS.map((t) => (
           <button
             key={t.id}
+            role="tab"
+            aria-selected={active === t.id}
             className={'tab ' + (active === t.id ? 'active' : '')}
             onClick={() => setActive(t.id)}
           >
+            <Icon name={t.icon} size={14} />
             {t.label}
           </button>
         ))}
-      </div>
+      </nav>
 
       {active === 'cold' && <ColdEmailTab />}
       {active === 'inbox' && <InboxTab />}

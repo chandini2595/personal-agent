@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { Icon, relTime } from '../utils.jsx';
 
 export default function ColdEmailTab() {
   const [form, setForm] = useState({
@@ -24,10 +25,10 @@ export default function ColdEmailTab() {
       const [h, c] = await Promise.all([api.emailHistory(), api.listContacts()]);
       setHistory(h);
       setContacts(c);
-    } catch (e) { /* ignore */ }
+    } catch { /* ignore */ }
   }
 
-  function set(k, v) { setForm({ ...form, [k]: v }); }
+  const set = (k, v) => setForm({ ...form, [k]: v });
 
   async function doDraft() {
     if (!form.to_email) return alert('Recipient email is required');
@@ -54,7 +55,6 @@ export default function ColdEmailTab() {
       });
       setDraft({ subject: '', body: '' });
       await refresh();
-      alert('Sent');
     } catch (e) {
       alert('Send failed: ' + e.message);
     } finally {
@@ -81,121 +81,170 @@ export default function ColdEmailTab() {
     });
   }
 
+  async function deleteContact(id) {
+    if (!confirm('Delete this contact?')) return;
+    try { await api.deleteContact(id); await refresh(); }
+    catch (e) { alert(e.message); }
+  }
+
   return (
     <>
       <div className="panel">
-        <h2>Draft cold email</h2>
-        <div className="grid-2">
+        <div className="panel-header">
           <div>
-            <label>To (email)</label>
-            <input value={form.to_email} onChange={e => set('to_email', e.target.value)} />
-          </div>
-          <div>
-            <label>To (name)</label>
-            <input value={form.to_name} onChange={e => set('to_name', e.target.value)} />
-          </div>
-          <div>
-            <label>Company</label>
-            <input value={form.company} onChange={e => set('company', e.target.value)} />
-          </div>
-          <div>
-            <label>Role</label>
-            <input value={form.role} onChange={e => set('role', e.target.value)} />
+            <h2 className="panel-title"><Icon name="send" /> Draft a cold email</h2>
+            <p className="panel-sub">Fill in the recipient, goal, and any context. The agent writes it.</p>
           </div>
         </div>
-        <div style={{ marginTop: 12 }}>
-          <label>Goal of the email</label>
-          <input value={form.goal} onChange={e => set('goal', e.target.value)} />
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <label>Tone</label>
-          <input value={form.tone} onChange={e => set('tone', e.target.value)} />
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <label>Extra context (project you admire, mutual connection, etc.)</label>
-          <textarea
-            value={form.extra_context}
-            onChange={e => set('extra_context', e.target.value)}
-          />
-        </div>
-        <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
-          <button onClick={doDraft} disabled={drafting}>
-            {drafting ? 'Drafting…' : 'Generate draft'}
-          </button>
-          <button className="ghost" onClick={addContact}>Save as contact</button>
+
+        <div className="stack">
+          <div className="grid-2">
+            <div>
+              <label>Recipient email</label>
+              <input placeholder="jane@company.com"
+                     value={form.to_email}
+                     onChange={e => set('to_email', e.target.value)} />
+            </div>
+            <div>
+              <label>Recipient name</label>
+              <input placeholder="Jane Doe"
+                     value={form.to_name}
+                     onChange={e => set('to_name', e.target.value)} />
+            </div>
+            <div>
+              <label>Company</label>
+              <input placeholder="Company name"
+                     value={form.company}
+                     onChange={e => set('company', e.target.value)} />
+            </div>
+            <div>
+              <label>Role</label>
+              <input placeholder="Hiring Manager, Platform Engineering"
+                     value={form.role}
+                     onChange={e => set('role', e.target.value)} />
+            </div>
+          </div>
+
+          <div>
+            <label>Goal of the email</label>
+            <input value={form.goal} onChange={e => set('goal', e.target.value)} />
+          </div>
+          <div>
+            <label>Tone</label>
+            <input value={form.tone} onChange={e => set('tone', e.target.value)} />
+          </div>
+          <div>
+            <label>Extra context <span style={{textTransform:'none',opacity:0.6}}>(mutual connection, recent post, etc.)</span></label>
+            <textarea value={form.extra_context}
+                      placeholder="Anything that helps the model personalize…"
+                      onChange={e => set('extra_context', e.target.value)} />
+          </div>
+
+          <div className="actions">
+            <button onClick={doDraft} disabled={drafting}>
+              {drafting ? <><span className="spinner" /> Drafting…</> : <><Icon name="sparkles" /> Generate draft</>}
+            </button>
+            <button className="ghost" onClick={addContact}>
+              <Icon name="plus" /> Save contact
+            </button>
+          </div>
         </div>
       </div>
 
       {draft.subject && (
         <div className="panel">
-          <h2>Draft</h2>
-          <label>Subject</label>
-          <input
-            value={draft.subject}
-            onChange={e => setDraft({ ...draft, subject: e.target.value })}
-          />
-          <div style={{ marginTop: 12 }}>
-            <label>Body</label>
-            <textarea
-              style={{ minHeight: 240 }}
-              value={draft.body}
-              onChange={e => setDraft({ ...draft, body: e.target.value })}
-            />
-          </div>
-          <div style={{ marginTop: 12 }}>
-            <button onClick={doSend} disabled={sending}>
-              {sending ? 'Sending…' : 'Send via Gmail'}
+          <div className="panel-header">
+            <h2 className="panel-title"><Icon name="mail" /> Draft ready</h2>
+            <button className="ghost sm" onClick={() => setDraft({ subject: '', body: '' })}>
+              <Icon name="x" /> Discard
             </button>
+          </div>
+          <div className="stack">
+            <div>
+              <label>Subject</label>
+              <input value={draft.subject}
+                     onChange={e => setDraft({ ...draft, subject: e.target.value })} />
+            </div>
+            <div>
+              <label>Body</label>
+              <textarea style={{ minHeight: 240 }}
+                        value={draft.body}
+                        onChange={e => setDraft({ ...draft, body: e.target.value })} />
+            </div>
+            <div className="actions">
+              <button onClick={doSend} disabled={sending}>
+                {sending ? <><span className="spinner" /> Sending…</> : <><Icon name="send" /> Send via Gmail</>}
+              </button>
+              <span className="muted">to {form.to_email}</span>
+            </div>
           </div>
         </div>
       )}
 
       <div className="panel">
-        <h2>Contacts</h2>
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title"><Icon name="user" /> Contacts</h2>
+            <p className="panel-sub">{contacts.length} saved</p>
+          </div>
+        </div>
         {contacts.length === 0 ? (
-          <div className="empty">No contacts yet. Fill the form above and click "Save as contact".</div>
+          <div className="empty">
+            <span className="emoji">🪄</span>
+            No contacts yet
+            <div className="hint">Fill in a recipient above and hit "Save contact".</div>
+          </div>
         ) : (
-          <table>
-            <thead>
-              <tr><th>Name</th><th>Email</th><th>Company</th><th>Role</th><th></th></tr>
-            </thead>
-            <tbody>
-              {contacts.map(c => (
-                <tr key={c.id}>
-                  <td>{c.name}</td>
-                  <td>{c.email}</td>
-                  <td>{c.company}</td>
-                  <td>{c.role}</td>
-                  <td>
-                    <button className="ghost" onClick={() => loadContact(c)}>Use</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="list">
+            {contacts.map(c => (
+              <div key={c.id} className="list-card">
+                <div className="lc-top">
+                  <span className="lc-title">{c.name || c.email}</span>
+                  <span className="pill">{c.company || 'no company'}</span>
+                  <span className="pill">{c.role || 'no role'}</span>
+                </div>
+                <div className="lc-meta">{c.email}</div>
+                <div className="lc-actions">
+                  <button className="sm" onClick={() => loadContact(c)}>
+                    <Icon name="sparkles" size={13} /> Use for draft
+                  </button>
+                  <button className="danger sm" onClick={() => deleteContact(c.id)}>
+                    <Icon name="trash" size={13} /> Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
 
       <div className="panel">
-        <h2>Sent history</h2>
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title"><Icon name="clock" /> Sent history</h2>
+            <p className="panel-sub">{history.length} message{history.length === 1 ? '' : 's'}</p>
+          </div>
+        </div>
         {history.length === 0 ? (
-          <div className="empty">Nothing sent yet.</div>
+          <div className="empty">
+            <span className="emoji">✉️</span>
+            Nothing sent yet
+          </div>
         ) : (
-          <table>
-            <thead>
-              <tr><th>When</th><th>To</th><th>Subject</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              {history.map(h => (
-                <tr key={h.id}>
-                  <td>{new Date(h.sent_at || h.created_at).toLocaleString()}</td>
-                  <td>{h.to_email}</td>
-                  <td>{h.subject}</td>
-                  <td>{h.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="list">
+            {history.map(h => (
+              <div key={h.id} className="list-card">
+                <div className="lc-top">
+                  <span className="lc-title">{h.subject}</span>
+                  <span className={'pill ' + (h.status === 'sent' ? 'low' : h.status === 'failed' ? 'high' : '')}>
+                    {h.status}
+                  </span>
+                  <span className="lc-meta">{relTime(h.sent_at || h.created_at)}</span>
+                </div>
+                <div className="lc-meta">→ {h.to_email}</div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </>

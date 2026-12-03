@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { Icon, relTime } from '../utils.jsx';
 
 export default function JobWatcherTab() {
   const [status, setStatus] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [running, setRunning] = useState(false);
+  const [source, setSource] = useState('all');
 
   useEffect(() => { load(); }, []);
 
@@ -13,7 +15,7 @@ export default function JobWatcherTab() {
       const [s, j] = await Promise.all([api.watcherStatus(), api.watcherJobs()]);
       setStatus(s);
       setJobs(j);
-    } catch (e) { /* ignore */ }
+    } catch { /* ignore */ }
   }
 
   async function runNow() {
@@ -21,8 +23,11 @@ export default function JobWatcherTab() {
     try {
       const r = await api.watcherRunNow();
       await load();
-      alert(`Fetched ${r.fetched}, matched ${r.matched}, new ${r.new}` +
-            (r.emailed_to ? `. Emailed ${r.emailed_to}` : ''));
+      const msg =
+        `Fetched ${r.fetched}, matched ${r.matched}, new ${r.new}` +
+        (r.emailed_to ? ` • emailed ${r.emailed_to}` : '') +
+        (r.email_error ? ` • email error: ${r.email_error}` : '');
+      alert(msg);
     } catch (e) {
       alert('Run failed: ' + e.message);
     } finally {
@@ -30,85 +35,122 @@ export default function JobWatcherTab() {
     }
   }
 
+  const sources = useMemo(() => {
+    const set = new Set(jobs.map(j => j.source));
+    return ['all', ...set];
+  }, [jobs]);
+
+  const visible = source === 'all' ? jobs : jobs.filter(j => j.source === source);
+  const ageLabel = status
+    ? status.max_age_days === 0 ? 'no limit'
+      : status.max_age_days === 1 ? 'today only'
+      : `${status.max_age_days} days`
+    : '';
+
   return (
     <>
-      <div className="panel">
-        <h2>Amazon / ServiceNow watcher</h2>
-        {!status ? (
-          <div className="muted">Loading…</div>
-        ) : (
-          <>
-            <div className="grid-2">
-              <div>
-                <label>Keywords</label>
-                <div>{status.keywords.join(', ') || <span className="muted">(none)</span>}</div>
-              </div>
-              <div>
-                <label>Locations filter</label>
-                <div>{status.locations.join(', ') || <span className="muted">(any)</span>}</div>
-              </div>
-              <div>
-                <label>Poll interval</label>
-                <div>{status.poll_minutes} minutes</div>
-              </div>
-              <div>
-                <label>Max posting age</label>
-                <div>
-                  {status.max_age_days === 0
-                    ? 'no limit'
-                    : status.max_age_days === 1
-                      ? 'today only'
-                      : `${status.max_age_days} days`}
-                </div>
-              </div>
-              <div>
-                <label>Alert email</label>
-                <div>{status.alert_email_to || <span className="muted">(unset)</span>}</div>
-              </div>
-              <div>
-                <label>Last run</label>
-                <div>{status.last_run ? new Date(status.last_run).toLocaleString() : '—'}</div>
-              </div>
-              <div>
-                <label>Next run</label>
-                <div>{status.next_run ? new Date(status.next_run).toLocaleString() : '—'}</div>
-              </div>
+      {status && (
+        <div className="stat-row">
+          <div className="stat">
+            <div className="stat-label">Discovered</div>
+            <div className="stat-value">{jobs.length}</div>
+          </div>
+          <div className="stat">
+            <div className="stat-label">Keywords</div>
+            <div className="stat-value" style={{ fontSize: 14, fontWeight: 500 }}>
+              {status.keywords.length
+                ? status.keywords.join(', ')
+                : <span className="muted">(none)</span>}
             </div>
-            <p className="muted" style={{ marginTop: 12 }}>
-              Edit <code>backend/.env</code> to change keywords, locations, poll interval, or alert email.
+          </div>
+          <div className="stat">
+            <div className="stat-label">Max age</div>
+            <div className="stat-value" style={{ fontSize: 14, fontWeight: 500 }}>
+              {ageLabel}
+            </div>
+          </div>
+          <div className="stat">
+            <div className="stat-label">Next run</div>
+            <div className="stat-value" style={{ fontSize: 14, fontWeight: 500 }}>
+              {status.next_run ? relTime(status.next_run) : '—'}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="panel">
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title"><Icon name="radar" /> Watcher</h2>
+            <p className="panel-sub">
+              Polls careers pages every {status?.poll_minutes ?? 20} min. Alerts go to {status?.alert_email_to || '(unset)'}.
             </p>
+          </div>
+          <div className="actions">
             <button onClick={runNow} disabled={running}>
-              {running ? 'Checking…' : 'Check now'}
+              {running ? <><span className="spinner" /> Checking…</> : <><Icon name="refresh" /> Check now</>}
             </button>
-          </>
-        )}
+          </div>
+        </div>
+
+        <p className="muted" style={{ margin: 0 }}>
+          Locations: {status?.locations.length
+            ? status.locations.join(', ')
+            : <span className="muted">(any)</span>}
+          <span style={{ marginLeft: 12 }}>
+            Last run: {status?.last_run ? relTime(status.last_run) : 'not yet'}
+          </span>
+          <span style={{ marginLeft: 12 }}>
+            Edit <code>backend/.env</code> to change filters.
+          </span>
+        </p>
       </div>
 
       <div className="panel">
-        <h2>Recently discovered ({jobs.length})</h2>
-        {jobs.length === 0 ? (
-          <div className="empty">No jobs discovered yet. Click "Check now" or wait for the scheduler.</div>
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title"><Icon name="briefcase" /> Discovered jobs</h2>
+            <p className="panel-sub">{visible.length} {source === 'all' ? 'total' : source}</p>
+          </div>
+          <div style={{ minWidth: 160 }}>
+            <select value={source} onChange={e => setSource(e.target.value)}>
+              {sources.map(s => <option key={s} value={s}>{s === 'all' ? 'All sources' : s}</option>)}
+            </select>
+          </div>
+        </div>
+
+        {visible.length === 0 ? (
+          <div className="empty">
+            <span className="emoji">📡</span>
+            No jobs yet
+            <div className="hint">Click "Check now" or wait for the scheduler.</div>
+          </div>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Source</th><th>Title</th><th>Location</th>
-                <th>Seen</th><th>Alerted</th><th>Link</th>
-              </tr>
-            </thead>
-            <tbody>
-              {jobs.map(j => (
-                <tr key={j.id}>
-                  <td>{j.source}</td>
-                  <td>{j.title}</td>
-                  <td>{j.location}</td>
-                  <td className="muted">{new Date(j.seen_at).toLocaleString()}</td>
-                  <td>{j.alerted ? '✓' : '—'}</td>
-                  <td><a href={j.url} target="_blank" rel="noreferrer">open</a></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="list">
+            {visible.map(j => (
+              <div key={j.id} className="list-card">
+                <div className="lc-top">
+                  <span className={'pill source ' + j.source}>{j.source}</span>
+                  <span className="lc-title">{j.title}</span>
+                  {j.alerted ? (
+                    <span className="pill low"><Icon name="check" size={11} /> alerted</span>
+                  ) : null}
+                </div>
+                <div className="lc-meta" style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                  {j.location && <span><Icon name="pin" size={12} /> {j.location}</span>}
+                  {j.posted_at && <span><Icon name="clock" size={12} /> posted {j.posted_at}</span>}
+                  <span><Icon name="radar" size={12} /> seen {relTime(j.seen_at)}</span>
+                </div>
+                <div className="lc-actions">
+                  <a href={j.url} target="_blank" rel="noreferrer">
+                    <button className="ghost sm">
+                      <Icon name="external" size={13} /> Open listing
+                    </button>
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </>
