@@ -286,16 +286,34 @@ def get_thread(thread_id: str) -> dict[str, Any]:
             except Exception as e:
                 log.warning("skip thread uid %s: %s", uid, e)
                 continue
-        # Sort by Date header ascending (oldest first).
+        # Sort by Date header ascending (oldest first). We normalize every
+        # message to a UTC epoch float so the sort key is always comparable,
+        # even when some Date headers are missing, unparseable, or mix
+        # aware/naive timezones (e.g. a "-0000" header next to a normal one).
+        from datetime import timezone
         from email.utils import parsedate_to_datetime
 
-        def _when(msg):
+        def _ts(msg: dict) -> float:
+            raw = msg.get("date") or ""
+            if not raw:
+                return 0.0
             try:
-                return parsedate_to_datetime(msg.get("date", ""))
-            except Exception:
-                return None
+                dt = parsedate_to_datetime(raw)
+            except (TypeError, ValueError):
+                return 0.0
+            if dt is None:
+                return 0.0
+            # Treat naive datetimes (RFC 5322 "-0000" = unknown zone) as UTC.
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            try:
+                return dt.timestamp()
+            except (OverflowError, OSError, ValueError):
+                return 0.0
 
-        messages.sort(key=lambda x: _when(x) or x.get("id") or "")
+        # Tuple key: (float, str). Both types are internally consistent, so
+        # Python never ends up comparing a datetime with a string.
+        messages.sort(key=lambda x: (_ts(x), x.get("id") or ""))
         return {"id": thread_id, "messages": messages}
     finally:
         try:
